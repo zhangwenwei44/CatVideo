@@ -1,0 +1,108 @@
+name: Build CatVideo Unsigned IPA
+
+# 本仓库仅为「公开 CI 打包壳」：不存放真实源码。
+# 源码位于私有仓 CatVideo-src，构建时通过 secret SRC_TOKEN 跨仓拉取。
+# 产物发布到本公开仓 Release，供 TrollStore 安装。
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+    inputs:
+      src_ref:
+        description: '源码分支或 tag（默认 main）'
+        required: false
+        default: 'main'
+  repository_dispatch:
+    types: [build]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build unsigned .ipa on macOS
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout private source
+        uses: actions/checkout@v4
+        with:
+          repository: zhangwenwei44/CatVideo-src
+          ref: ${{ github.event.inputs.src_ref || github.event.client_payload.ref || 'main' }}
+          token: ${{ secrets.SRC_TOKEN }}
+          path: src
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Build (unsigned)
+        working-directory: src
+        run: |
+          set -o pipefail
+          {
+            xcodebuild clean build \
+              -scheme CatVideo \
+              -project CatVideo.xcodeproj \
+              -sdk iphoneos \
+              -destination 'generic/platform=iOS' \
+              -configuration Release \
+              CONFIGURATION_BUILD_DIR="$PWD/build" \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO
+          } 2>&1 | tee build.log
+
+      - name: Package unsigned IPA
+        if: success()
+        working-directory: src
+        run: |
+          set -e
+          APP="$(find build -name '*.app' -maxdepth 2 -type d | head -n1)"
+          if [ -z "$APP" ]; then
+            echo "error: no .app produced"
+            exit 1
+          fi
+          echo "App: $APP"
+          rm -rf payload
+          mkdir -p payload/Payload
+          cp -R "$APP" payload/Payload/CatVideo.app
+          ( cd payload && zip -qr "../CatVideo_unsigned.ipa" Payload )
+          ls -lh CatVideo_unsigned.ipa
+
+      - name: Export build log to Release
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if [ -f src/build.log ]; then
+            echo "----- build.log tail -----"
+            tail -n 120 src/build.log
+            gh release view v1.0.0-unsigned -R "$GH_REPO" >/dev/null 2>&1 \
+              || gh release create v1.0.0-unsigned -R "$GH_REPO" \
+                --title "CatVideo 1.0.0 未签名 IPA" \
+                --notes "CI 自动构建（源码位于私有仓），供 TrollStore 安装。"
+            gh release upload v1.0.0-unsigned src/build.log -R "$GH_REPO" --clobber
+          fi
+
+      - name: Upload IPA artifact
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: CatVideo-unsigned-ipa
+          path: src/CatVideo_unsigned.ipa
+          if-no-files-found: error
+
+      - name: Publish IPA to Release
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -e
+          gh release view v1.0.0-unsigned -R "$GH_REPO" >/dev/null 2>&1 \
+            || gh release create v1.0.0-unsigned -R "$GH_REPO" \
+              --title "CatVideo 1.0.0 未签名 IPA" \
+              --notes "CI 自动构建（源码位于私有仓），供 TrollStore 安装。"
+          gh release upload v1.0.0-unsigned src/CatVideo_unsigned.ipa -R "$GH_REPO" --clobber
