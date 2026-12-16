@@ -40,8 +40,9 @@ jobs:
         id: ver
         working-directory: src
         run: |
-          MARKETING_VERSION=$(grep -m1 "MARKETING_VERSION =" CatVideo.xcodeproj/project.pbxproj | cut -d'=' -f2 | tr -d ' ;"')
-          CURRENT_PROJECT_VERSION=$(grep -m1 "CURRENT_PROJECT_VERSION =" CatVideo.xcodeproj/project.pbxproj | cut -d'=' -f2 | tr -d ' ;"')
+          # 版本号以 Info.plist 为唯一来源（工程里没有 MARKETING_VERSION 字段）
+          MARKETING_VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" CatVideo/Info.plist)
+          CURRENT_PROJECT_VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" CatVideo/Info.plist)
           echo "marketing=$MARKETING_VERSION" >> $GITHUB_OUTPUT
           echo "buildnum=$CURRENT_PROJECT_VERSION" >> $GITHUB_OUTPUT
           echo "TAG=v${MARKETING_VERSION}" >> $GITHUB_OUTPUT
