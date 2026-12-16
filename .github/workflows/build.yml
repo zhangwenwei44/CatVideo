@@ -64,7 +64,7 @@ jobs:
             echo "❌ xcodebuild failed"
             exit 1
           }
-          APP=$(find ~/Library/Developer/Xcode/DerivedData -path "*/Build/Release-iphoneos/CatVideo.app" | head -n1)
+          APP=$(find ~/Library/Developer/Xcode/DerivedData -type d -path "*/Build/Products/Release-iphoneos/CatVideo.app" | head -n1)
           if [ -z "$APP" ]; then
             echo "❌ CatVideo.app not found"
             exit 1
