@@ -36,6 +36,18 @@ jobs:
       - name: Show Xcode version
         run: xcodebuild -version
 
+      - name: Read App Version
+        id: ver
+        working-directory: src
+        run: |
+          MARKETING_VERSION=$(grep -m1 "MARKETING_VERSION =" CatVideo.xcodeproj/project.pbxproj | cut -d'=' -f2 | tr -d ' ;"')
+          CURRENT_PROJECT_VERSION=$(grep -m1 "CURRENT_PROJECT_VERSION =" CatVideo.xcodeproj/project.pbxproj | cut -d'=' -f2 | tr -d ' ;"')
+          echo "marketing=$MARKETING_VERSION" >> $GITHUB_OUTPUT
+          echo "buildnum=$CURRENT_PROJECT_VERSION" >> $GITHUB_OUTPUT
+          echo "TAG=v${MARKETING_VERSION}" >> $GITHUB_OUTPUT
+          echo "TITLE=CatVideo v${MARKETING_VERSION} build${CURRENT_PROJECT_VERSION}" >> $GITHUB_OUTPUT
+          echo "Detected Version: v${MARKETING_VERSION} build${CURRENT_PROJECT_VERSION}"
+
       - name: Build (unsigned)
         working-directory: src
         run: |
@@ -47,19 +59,14 @@ jobs:
               -sdk iphoneos \
               -destination 'generic/platform=iOS' \
               -configuration Release \
-              CONFIGURATION_BUILD_DIR="$PWD/build" \
-              CODE_SIGNING_ALLOWED=NO \
-              CODE_SIGNING_REQUIRED=NO
-          } 2>&1 | tee build.log
-
-      - name: Package unsigned IPA
-        if: success()
-        working-directory: src
-        run: |
-          set -e
-          APP="$(find build -name '*.app' -maxdepth 2 -type d | head -n1)"
+              | tee build.log
+          } || {
+            echo "❌ xcodebuild failed"
+            exit 1
+          }
+          APP=$(find ~/Library/Developer/Xcode/DerivedData -path "*/Build/Release-iphoneos/CatVideo.app" | head -n1)
           if [ -z "$APP" ]; then
-            echo "error: no .app produced"
+            echo "❌ CatVideo.app not found"
             exit 1
           fi
           echo "App: $APP"
@@ -75,15 +82,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.ver.outputs.TAG }}
+          TITLE: ${{ steps.ver.outputs.TITLE }}
         run: |
           if [ -f src/build.log ]; then
             echo "----- build.log tail -----"
             tail -n 120 src/build.log
-            gh release view v1.0.0-unsigned -R "$GH_REPO" >/dev/null 2>&1 \
-              || gh release create v1.0.0-unsigned -R "$GH_REPO" \
-                --title "CatVideo 1.0.0 未签名 IPA" \
-                --notes "CI 自动构建（源码位于私有仓），供 TrollStore 安装。"
-            gh release upload v1.0.0-unsigned src/build.log -R "$GH_REPO" --clobber
+            gh release view "$TAG" -R "$GH_REPO" >/dev/null 2>&1 \
+              || gh release create "$TAG" -R "$GH_REPO" \
+                --title "$TITLE" \
+                --notes "CI 自动构建（源码位于私有仓 CatVideo-src），供 TrollStore 安装。"
+            gh release upload "$TAG" src/build.log -R "$GH_REPO" --clobber
           fi
 
       - name: Upload IPA artifact
@@ -99,10 +108,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.ver.outputs.TAG }}
+          TITLE: ${{ steps.ver.outputs.TITLE }}
         run: |
           set -e
-          gh release view v1.0.0-unsigned -R "$GH_REPO" >/dev/null 2>&1 \
-            || gh release create v1.0.0-unsigned -R "$GH_REPO" \
-              --title "CatVideo 1.0.0 未签名 IPA" \
-              --notes "CI 自动构建（源码位于私有仓），供 TrollStore 安装。"
-          gh release upload v1.0.0-unsigned src/CatVideo_unsigned.ipa -R "$GH_REPO" --clobber
+          gh release view "$TAG" -R "$GH_REPO" >/dev/null 2>&1 \
+            || gh release create "$TAG" -R "$GH_REPO" \
+              --title "$TITLE" \
+              --notes "CI 自动构建（源码位于私有仓 CatVideo-src），供 TrollStore 安装。"
+          gh release upload "$TAG" src/CatVideo_unsigned.ipa -R "$GH_REPO" --clobber
