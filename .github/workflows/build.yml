@@ -65,8 +65,7 @@ jobs:
               > build.log 2>&1; then
             echo "✅ xcodebuild succeeded"
           else
-            echo "❌ xcodebuild failed"
-            grep -E "error:" build.log | head -30
+            echo "❌ xcodebuild failed (details withheld to keep source private)"
             exit 1
           fi
           APP=$(find ~/Library/Developer/Xcode/DerivedData -type d -path "*/Build/Products/Release-iphoneos/CatVideo.app" | head -n1)
