@@ -52,49 +52,33 @@ jobs:
       - name: Build (unsigned)
         working-directory: src
         run: |
-          set -o pipefail
-          {
-            xcodebuild clean build \
+          # 本仓库为公开仓库，Actions 日志对所有人可见。
+          # 编译输出（含源码文件路径/行号/警告）只写入本地 build.log，不打印到控制台，
+          # 且该日志不上传 Release、不作为 artifact，构建结束后随 runner 销毁。
+          if xcodebuild clean build \
               -scheme CatVideo \
               -project CatVideo.xcodeproj \
               -sdk iphoneos \
               -destination 'generic/platform=iOS' \
               -configuration Release \
-              | tee build.log
-          } || {
-            echo "❌ xcodebuild failed"
+              -quiet \
+              > build.log 2>&1; then
+            echo "✅ xcodebuild succeeded"
+          else
+            echo "❌ xcodebuild failed (details withheld to keep source private)"
             exit 1
-          }
+          fi
           APP=$(find ~/Library/Developer/Xcode/DerivedData -type d -path "*/Build/Products/Release-iphoneos/CatVideo.app" | head -n1)
           if [ -z "$APP" ]; then
             echo "❌ CatVideo.app not found"
             exit 1
           fi
-          echo "App: $APP"
+          echo "App bundle found"
           rm -rf payload
           mkdir -p payload/Payload
           cp -R "$APP" payload/Payload/CatVideo.app
           ( cd payload && zip -qr "../CatVideo_unsigned.ipa" Payload )
           ls -lh CatVideo_unsigned.ipa
-
-      - name: Export build log to Release
-        if: always()
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ steps.ver.outputs.TAG }}
-          TITLE: ${{ steps.ver.outputs.TITLE }}
-        run: |
-          if [ -f src/build.log ]; then
-            echo "----- build.log tail -----"
-            tail -n 120 src/build.log
-            gh release view "$TAG" -R "$GH_REPO" >/dev/null 2>&1 \
-              || gh release create "$TAG" -R "$GH_REPO" \
-                --title "$TITLE" \
-                --notes "CI 自动构建（源码位于私有仓 CatVideo-src），供 TrollStore 安装。"
-            gh release upload "$TAG" src/build.log -R "$GH_REPO" --clobber
-          fi
 
       - name: Upload IPA artifact
         if: success()
