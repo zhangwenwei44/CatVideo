@@ -80,14 +80,6 @@ jobs:
           ( cd payload && zip -qr "../CatVideo_unsigned.ipa" Payload )
           ls -lh CatVideo_unsigned.ipa
 
-      - name: TEMP diagnostic log (will be removed)
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: CatVideo-build-log-debug
-          path: src/build.log
-          if-no-files-found: ignore
-
       - name: Upload IPA artifact
         if: success()
         uses: actions/upload-artifact@v4
