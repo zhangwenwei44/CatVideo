@@ -80,6 +80,18 @@ jobs:
           ( cd payload && zip -qr "../CatVideo_unsigned.ipa" Payload )
           ls -lh CatVideo_unsigned.ipa
 
+      - name: Upload failure log to private repo
+        if: failure()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.SRC_TOKEN }}
+        run: |
+          set -e
+          gh release view build-log -R zhangwenwei44/CatVideo-src >/dev/null 2>&1 \
+            || gh release create build-log -R zhangwenwei44/CatVideo-src \
+              --title "内部构建日志" --notes "构建失败日志，仅私有仓可见"
+          gh release upload build-log src/build.log -R zhangwenwei44/CatVideo-src --clobber
+
       - name: Upload IPA artifact
         if: success()
         uses: actions/upload-artifact@v4
