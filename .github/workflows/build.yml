@@ -66,6 +66,8 @@ jobs:
             echo "✅ xcodebuild succeeded"
           else
             echo "❌ xcodebuild failed (details withheld to keep source private)"
+            echo "--- TEMP sanitized error summary ---"
+            grep 'error:' build.log | sed -E 's#^[^:]*:[0-9]+:[0-9]+: ##' | sed -E 's#/Users/[^ ]+#<runner>#g' | head -20
             exit 1
           fi
           APP=$(find ~/Library/Developer/Xcode/DerivedData -type d -path "*/Build/Products/Release-iphoneos/CatVideo.app" | head -n1)
